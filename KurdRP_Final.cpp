@@ -29,7 +29,7 @@ std::vector<std::string> g_Vehicles = {
     "police", "police2", "police3", "sheriff", "sheriff2", "fbi", "fbi2", "riot", "baller6"
 };
 
-bool g_MenuOpen = false;
+bool g_MenuOpen = true;
 int g_Page = 0; // 0: Main, 1: Police, 2: Gang, 3: Civil, 4: Garage, 5: Actions
 int g_Index = 0;
 bool g_LocalCuffed = false;
@@ -180,19 +180,19 @@ void UpdateSyncState() {
 }
 
 void RenderMenu() {
-    float x = 0.16f;
-    float y = 0.15f;
-    float w = 0.27f;
-    float h = 0.038f;
+    float x = 0.22f;
+    float y = 0.22f;
+    float w = 0.30f;
+    float h = 0.042f;
 
-    GRAPHICS::DRAW_RECT(x, y, w, 0.055f, 15, 25, 45, 235);
+    GRAPHICS::DRAW_RECT(x, y, w, 0.058f, 15, 25, 45, 240);
     const char* header = "KURD RP (HOST & CLIENT)";
     if (g_Page == 1) header = "JLI POLICE";
     else if (g_Page == 2) header = "JLI GANG";
     else if (g_Page == 3) header = "JLI HAWLATI";
     else if (g_Page == 4) header = "GARAJI SAYARA";
     else if (g_Page == 5) header = "FERMANAKANI YARIZAN";
-    DrawTxt(header, x, y - 0.015f, 0.40f, 255, 215, 0, 255, true);
+    DrawTxt(header, x, y - 0.016f, 0.42f, 255, 215, 0, 255, true);
 
     std::vector<std::string> items;
     std::vector<RoleData> pageRoles;
@@ -227,30 +227,29 @@ void RenderMenu() {
     if (g_Index < 0) g_Index = count - 1;
 
     for (int i = 0; i < count; i++) {
-        float itemY = y + 0.048f + (i * h);
+        float itemY = y + 0.050f + (i * h);
         bool sel = (i == g_Index);
-        GRAPHICS::DRAW_RECT(x, itemY, w, h, sel ? 0 : 10, sel ? 120 : 10, sel ? 215 : 10, sel ? 220 : 190);
+        GRAPHICS::DRAW_RECT(x, itemY, w, h, sel ? 0 : 10, sel ? 120 : 10, sel ? 215 : 10, sel ? 230 : 200);
         std::string txt = (sel ? "> " : "  ") + items[i];
-        DrawTxt(txt.c_str(), x - (w / 2.0f) + 0.01f, itemY - 0.013f, 0.34f, 255, 255, 255, 255, false);
+        DrawTxt(txt.c_str(), x - (w / 2.0f) + 0.01f, itemY - 0.014f, 0.36f, 255, 255, 255, 255, false);
     }
 
-    float footY = y + 0.048f + (count * h);
-    GRAPHICS::DRAW_RECT(x, footY, w, 0.032f, 0, 0, 0, 220);
-    DrawTxt("[Up/Down] Jula | [A] Dagrtin | [B] Garanawa", x, footY - 0.011f, 0.27f, 200, 200, 200, 255, true);
+    float footY = y + 0.050f + (count * h);
+    GRAPHICS::DRAW_RECT(x, footY, w, 0.036f, 0, 0, 0, 230);
+    DrawTxt("[Cover] Sarawa | [Jump] Xwarawa | [Sprint] OK | [Punch] Daxstn", x, footY - 0.012f, 0.25f, 255, 255, 0, 255, true);
 
-    CONTROLS::DISABLE_CONTROL_ACTION(0, 27, true);
-    CONTROLS::DISABLE_CONTROL_ACTION(0, 172, true);
-    CONTROLS::DISABLE_CONTROL_ACTION(0, 173, true);
-    CONTROLS::DISABLE_CONTROL_ACTION(0, 176, true);
-    CONTROLS::DISABLE_CONTROL_ACTION(0, 177, true);
+    CONTROLS::DISABLE_CONTROL_ACTION(0, 44, true);  // Cover (RB) -> UP
+    CONTROLS::DISABLE_CONTROL_ACTION(0, 22, true);  // Jump (X)   -> DOWN
+    CONTROLS::DISABLE_CONTROL_ACTION(0, 21, true);  // Sprint (A) -> SELECT
+    CONTROLS::DISABLE_CONTROL_ACTION(0, 24, true);  // Punch (RT) -> BACK / CLOSE
 
-    if (CONTROLS::IS_DISABLED_CONTROL_JUST_PRESSED(0, 172)) {
+    if (CONTROLS::IS_DISABLED_CONTROL_JUST_PRESSED(0, 44)) {
         g_Index = (g_Index - 1 + count) % count;
     }
-    if (CONTROLS::IS_DISABLED_CONTROL_JUST_PRESSED(0, 173)) {
+    if (CONTROLS::IS_DISABLED_CONTROL_JUST_PRESSED(0, 22)) {
         g_Index = (g_Index + 1) % count;
     }
-    if (CONTROLS::IS_DISABLED_CONTROL_JUST_PRESSED(0, 176)) {
+    if (CONTROLS::IS_DISABLED_CONTROL_JUST_PRESSED(0, 21)) {
         if (g_Page == 0) {
             g_Page = g_Index + 1;
             g_Index = 0;
@@ -288,7 +287,7 @@ void RenderMenu() {
             }
         }
     }
-    if (CONTROLS::IS_DISABLED_CONTROL_JUST_PRESSED(0, 177)) {
+    if (CONTROLS::IS_DISABLED_CONTROL_JUST_PRESSED(0, 24)) {
         if (g_Page > 0) {
             g_Page = 0;
             g_Index = 0;
@@ -301,14 +300,12 @@ void RenderMenu() {
 void ScriptMain() {
     InitDecorators();
     bool wasInTransition = true;
-    int lastPlayerCount = -1;
 
     while (true) {
         WAIT(0);
 
         if (PLAYER::IS_PLAYER_SWITCH_IN_PROGRESS() || NETWORK::NETWORK_IS_IN_TRANSITION()) {
             wasInTransition = true;
-            g_MenuOpen = false;
             continue;
         }
 
@@ -317,26 +314,23 @@ void ScriptMain() {
             continue;
         }
 
-        int currentPlayers = NETWORK::NETWORK_GET_NUM_CONNECTED_PLAYERS();
-        if (wasInTransition || currentPlayers != lastPlayerCount) {
-            if (wasInTransition) {
-                WAIT(1500); // Chawarwani 1.5 chrka dway Join a Session bo jegirbuni session
-                ShowMsg("~g~KurdRP Amadaya (Host & Client)!~n~~w~[Sprint + D-Pad Right] bo menu.");
-                wasInTransition = false;
-            }
-            lastPlayerCount = currentPlayers;
+        if (wasInTransition) {
+            WAIT(1000);
+            g_MenuOpen = true;
+            g_Page = 0;
+            g_Index = 0;
+            wasInTransition = false;
         }
 
         UpdateSyncState();
 
-        // Krdnaway menu ba Sprint (21) + D-Pad Right (51)
-        if (CONTROLS::IS_CONTROL_PRESSED(0, 21) && CONTROLS::IS_CONTROL_JUST_PRESSED(0, 51)) {
-            g_MenuOpen = !g_MenuOpen;
-            g_Page = 0;
-            g_Index = 0;
-        }
-
-        if (g_MenuOpen) {
+        if (!g_MenuOpen) {
+            if (CONTROLS::IS_CONTROL_PRESSED(0, 44) && CONTROLS::IS_CONTROL_JUST_PRESSED(0, 22)) {
+                g_MenuOpen = true;
+                g_Page = 0;
+                g_Index = 0;
+            }
+        } else {
             RenderMenu();
         }
     }
