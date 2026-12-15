@@ -1,0 +1,27 @@
+name: Build KurdUnlocker Dylib
+
+on:
+  push:
+    paths:
+      - 'Unlocker.m'
+      - '.github/workflows/build-dylib.yml'
+  workflow_dispatch:
+
+jobs:
+  build-ios:
+    runs-on: macos-latest
+
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v4
+
+    - name: Compile KurdUnlocker.dylib
+      run: |
+        clang -arch arm64 -isysroot $(xcrun --sdk iphoneos --show-sdk-path) -miphoneos-version-min=14.0 -dynamiclib -framework Foundation Unlocker.m -o KurdUnlocker.dylib
+        ldid -S KurdUnlocker.dylib || true
+
+    - name: Upload KurdUnlocker.dylib
+      uses: actions/upload-artifact@v4
+      with:
+        name: KurdUnlocker-Dylib
+        path: KurdUnlocker.dylib
