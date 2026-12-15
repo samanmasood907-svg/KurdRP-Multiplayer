@@ -1,0 +1,46 @@
+name: Build KurdRP ASI
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v4
+
+    - name: Download ScriptHookV SDK
+      run: |
+        git clone --depth 1 https://github.com sdk_repo
+        mkdir inc
+        mkdir lib
+        if (Test-Path "sdk_repo\sdk\inc") {
+          Copy-Item "sdk_repo\sdk\inc\*" -Destination "inc\" -Force
+          Copy-Item "sdk_repo\sdk\lib\*" -Destination "lib\" -Force
+        } else {
+          Invoke-WebRequest -Uri "https://githubusercontent.com" -OutFile "inc\main.h"
+          Invoke-WebRequest -Uri "https://githubusercontent.com" -OutFile "inc\natives.h"
+          Invoke-WebRequest -Uri "https://githubusercontent.com" -OutFile "inc\types.h"
+          Invoke-WebRequest -Uri "https://githubusercontent.com" -OutFile "inc\enums.h"
+          Invoke-WebRequest -Uri "https://githubusercontent.com" -OutFile "inc\nativeCaller.h"
+          Invoke-WebRequest -Uri "https://githubusercontent.com" -OutFile "lib\ScriptHookV.lib"
+        }
+
+    - name: Setup MSVC
+      uses: ilammy/msvc-dev-cmd@v1
+      with:
+        arch: x64
+
+    - name: Compile KurdRP_Final.asi
+      run: |
+        cl.exe /LD /O2 /EHsc /I inc KurdRP_Final.cpp /link /LIBPATH:lib ScriptHookV.lib /OUT:KurdRP_Final.asi
+
+    - name: Upload KurdRP_Final.asi
+      uses: actions/upload-artifact@v4
+      with:
+        name: KurdRP_Final-ASI
+        path: KurdRP_Final.asi
