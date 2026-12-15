@@ -13,27 +13,184 @@ jobs:
     - name: Checkout repository
       uses: actions/checkout@v4
 
-    - name: Download ScriptHookV SDK
-      run: |
-        git clone --depth 1 https://github.com sdk_repo
-        mkdir inc
-        mkdir lib
-        if (Test-Path "sdk_repo\sdk\inc") {
-          Copy-Item "sdk_repo\sdk\inc\*" -Destination "inc\" -Force
-          Copy-Item "sdk_repo\sdk\lib\*" -Destination "lib\" -Force
-        } else {
-          Invoke-WebRequest -Uri "https://githubusercontent.com" -OutFile "inc\main.h"
-          Invoke-WebRequest -Uri "https://githubusercontent.com" -OutFile "inc\natives.h"
-          Invoke-WebRequest -Uri "https://githubusercontent.com" -OutFile "inc\types.h"
-          Invoke-WebRequest -Uri "https://githubusercontent.com" -OutFile "inc\enums.h"
-          Invoke-WebRequest -Uri "https://githubusercontent.com" -OutFile "inc\nativeCaller.h"
-          Invoke-WebRequest -Uri "https://githubusercontent.com" -OutFile "lib\ScriptHookV.lib"
-        }
-
     - name: Setup MSVC
       uses: ilammy/msvc-dev-cmd@v1
       with:
         arch: x64
+
+    - name: Generate ScriptHookV SDK & Lib
+      run: |
+        mkdir inc
+        mkdir lib
+
+        @'
+        #pragma once
+        #include <windows.h>
+        typedef DWORD Void;
+        typedef int Any;
+        typedef unsigned int uint;
+        typedef int Hash;
+        typedef int BOOL;
+        typedef int Entity;
+        typedef int Player;
+        typedef int FireId;
+        typedef int Ped;
+        typedef int Vehicle;
+        typedef int Cam;
+        typedef int CarGenerator;
+        typedef int Group;
+        typedef int Train;
+        typedef int Pickup;
+        typedef int Object;
+        typedef int Weapon;
+        typedef int Interior;
+        typedef int Blip;
+        typedef int Texture;
+        typedef int TextureDict;
+        typedef int CoverPoint;
+        typedef int Camera;
+        typedef int TaskSequence;
+        typedef int ColourIndex;
+        typedef int Sphere;
+        typedef int ScrHandle;
+        typedef struct { float x; DWORD _paddingx; float y; DWORD _paddingy; float z; DWORD _paddingz; } Vector3;
+        '@ | Out-File -FilePath "inc\types.h" -Encoding ASCII
+
+        @'
+        #pragma once
+        '@ | Out-File -FilePath "inc\enums.h" -Encoding ASCII
+
+        @'
+        #pragma once
+        #include <windows.h>
+        #include "types.h"
+        #define IMPORT __declspec(dllimport)
+        IMPORT void scriptRegister(HMODULE module, void(*LP_SCRIPT_MAIN)());
+        IMPORT void scriptUnregister(HMODULE module);
+        IMPORT void nativeInit(UINT64 hash);
+        IMPORT void nativePush64(UINT64 val);
+        IMPORT PUINT64 nativeCall();
+        IMPORT void scriptWait(DWORD time);
+        #define WAIT(x) scriptWait(x)
+        template <typename T> static inline void nativePush(T val) {
+            UINT64 val64 = 0;
+            if (sizeof(T) > sizeof(UINT64)) { throw "error, value size > 64 bit"; }
+            *reinterpret_cast<T*>(&val64) = val;
+            nativePush64(val64);
+        }
+        template <typename R, typename... Args> static inline R invoke(UINT64 hash, Args... args) {
+            nativeInit(hash);
+            int dummy[] = { 0, (nativePush(args), 0)... };
+            return *reinterpret_cast<R*>(nativeCall());
+        }
+        '@ | Out-File -FilePath "inc\main.h" -Encoding ASCII
+
+        @'
+        #pragma once
+        #include "main.h"
+        namespace PLAYER {
+            static Player PLAYER_ID() { return invoke<Player>(0x4F8644AF03D0E0D6); }
+            static Ped PLAYER_PED_ID() { return invoke<Ped>(0xD80958FC74E988A6); }
+            static void SET_PLAYER_MODEL(Player player, Hash model) { invoke<Void>(0x00A1CADD00108836, player, model); }
+            static Ped GET_PLAYER_PED(Player player) { return invoke<Ped>(0x43A66C31C68491C0, player); }
+            static BOOL IS_PLAYER_SWITCH_IN_PROGRESS() { return invoke<BOOL>(0xD9D2CFFF49FAB35F); }
+        }
+        namespace ENTITY {
+            static BOOL DOES_ENTITY_EXIST(Entity entity) { return invoke<BOOL>(0x7239B21A38F536BA, entity); }
+            static BOOL IS_ENTITY_DEAD(Entity entity) { return invoke<BOOL>(0x5F9532F3B5CC2551, entity, false); }
+            static Vector3 GET_ENTITY_COORDS(Entity entity, BOOL alive) { return invoke<Vector3>(0x3FEF770D40960D5A, entity, alive); }
+            static float GET_ENTITY_HEADING(Entity entity) { return invoke<float>(0xE83D4F9BA2A38914, entity); }
+            static Vector3 GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(Entity entity, float offsetX, float offsetY, float offsetZ) { return invoke<Vector3>(0x1899F328B0E12848, entity, offsetX, offsetY, offsetZ); }
+        }
+        namespace PED {
+            static void SET_PED_DEFAULT_COMPONENT_VARIATION(Ped ped) { invoke<Void>(0x45EEE61580806D63, ped); }
+            static void SET_PED_ARMOUR(Ped ped, int amount) { invoke<Void>(0xCEA04D83135264CC, ped, amount); }
+            static void SET_PED_INTO_VEHICLE(Ped ped, Vehicle vehicle, int seatIndex) { invoke<Void>(0xF75B0D629E1C063D, ped, vehicle, seatIndex); }
+            static void SET_ENABLE_HANDCUFFS(Ped ped, BOOL toggle) { invoke<Void>(0xDF1AF8B5D56542FA, ped, toggle); }
+            static Vehicle GET_VEHICLE_PED_IS_IN(Ped ped, BOOL lastVehicle) { return invoke<Vehicle>(0x9A9112A0FE9A4713, ped, lastVehicle); }
+        }
+        namespace VEHICLE {
+            static Vehicle CREATE_VEHICLE(Hash modelHash, float x, float y, float z, float heading, BOOL isNetwork, BOOL netMissionEntity) { return invoke<Vehicle>(0xAF35D0D2583051B0, modelHash, x, y, z, heading, isNetwork, netMissionEntity, false); }
+            static void SET_VEHICLE_ON_GROUND_PROPERLY(Vehicle vehicle) { invoke<BOOL>(0x49733E92263139D1, vehicle, 5.0f); }
+            static void SET_VEHICLE_ENGINE_ON(Vehicle vehicle, BOOL value, BOOL instantly, BOOL noAutoTurnOn) { invoke<Void>(0x2497C4717C8B881E, vehicle, value, instantly, noAutoTurnOn); }
+        }
+        namespace WEAPON {
+            static void REMOVE_ALL_PED_WEAPONS(Ped ped, BOOL p1) { invoke<Void>(0xF25DF915FA38C5F3, ped, p1); }
+            static void GIVE_WEAPON_TO_PED(Ped ped, Hash weaponHash, int ammoCount, BOOL isHidden, BOOL equipNow) { invoke<Void>(0xBF0FD6E56C964FCB, ped, weaponHash, ammoCount, isHidden, equipNow); }
+            static void SET_CURRENT_PED_WEAPON(Ped ped, Hash weaponHash, BOOL bForceInHand) { invoke<Void>(0xADF692B254977C0C, ped, weaponHash, bForceInHand); }
+        }
+        namespace STREAMING {
+            static BOOL IS_MODEL_IN_CDIMAGE(Hash model) { return invoke<BOOL>(0x35B9E0803292B641, model); }
+            static BOOL IS_MODEL_VALID(Hash model) { return invoke<BOOL>(0xC0296A2EDF545E92, model); }
+            static BOOL IS_MODEL_A_VEHICLE(Hash model) { return invoke<BOOL>(0x19AAC8F07BFEC53E, model); }
+            static void REQUEST_MODEL(Hash model) { invoke<Void>(0x963D27A58DF860AC, model); }
+            static BOOL HAS_MODEL_LOADED(Hash model) { return invoke<BOOL>(0x98A4EB5D89A0C952, model); }
+            static void SET_MODEL_AS_NO_LONGER_NEEDED(Hash model) { invoke<Void>(0xE532F5D78798DAAB, model); }
+        }
+        namespace GAMEPLAY {
+            static Hash GET_HASH_KEY(char* string) { return invoke<Hash>(0xD24D37CC275948CC, string); }
+        }
+        namespace SYSTEM {
+            static float VDIST(float x1, float y1, float z1, float x2, float y2, float z2) { return invoke<float>(0x2A488C176D52CCA5, x1, y1, z1, x2, y2, z2); }
+        }
+        namespace UI {
+            static void _SET_NOTIFICATION_TEXT_ENTRY(char* type) { invoke<Void>(0x202709F4C58A0424, type); }
+            static void ADD_TEXT_COMPONENT_SUBSTRING_PLAYER_NAME(char* text) { invoke<Void>(0x6C188BE134E074AA, text); }
+            static int _DRAW_NOTIFICATION(BOOL blink, BOOL p1) { return invoke<int>(0x2ED7843F8F801023, blink, p1); }
+            static void SET_TEXT_FONT(int fontType) { invoke<Void>(0x66E0276CC5F6B9DA, fontType); }
+            static void SET_TEXT_SCALE(float scale, float size) { invoke<Void>(0x07C837F9A01C34C9, scale, size); }
+            static void SET_TEXT_COLOUR(int red, int green, int blue, int alpha) { invoke<Void>(0xBE6B23FFA53FB442, red, green, blue, alpha); }
+            static void SET_TEXT_OUTLINE() { invoke<Void>(0x2513DFB0FB8400FE); }
+            static void SET_TEXT_CENTRE(BOOL align) { invoke<Void>(0xC02F4DBFB51D988B, align); }
+            static void BEGIN_TEXT_COMMAND_DISPLAY_TEXT(char* text) { invoke<Void>(0x25FBB336DF1804CB, text); }
+            static void END_TEXT_COMMAND_DISPLAY_TEXT(float x, float y) { invoke<Void>(0xCD015E5BB0D96A57, x, y); }
+        }
+        namespace GRAPHICS {
+            static void DRAW_RECT(float x, float y, float width, float height, int r, int g, int b, int a) { invoke<Void>(0x3A618A217E5154F0, x, y, width, height, r, g, b, a); }
+        }
+        namespace CONTROLS {
+            static void DISABLE_CONTROL_ACTION(int padIndex, int control, BOOL disable) { invoke<Void>(0xFE99B66D079CF6BC, padIndex, control, disable); }
+            static BOOL IS_CONTROL_PRESSED(int padIndex, int control) { return invoke<BOOL>(0xF3A21BCD95725A4A, padIndex, control); }
+            static BOOL IS_CONTROL_JUST_PRESSED(int padIndex, int control) { return invoke<BOOL>(0x580417101DDB492F, padIndex, control); }
+            static BOOL IS_DISABLED_CONTROL_JUST_PRESSED(int padIndex, int control) { return invoke<BOOL>(0x91AEF906BCA88877, padIndex, control); }
+        }
+        namespace NETWORK {
+            static BOOL NETWORK_IS_IN_TRANSITION() { return invoke<BOOL>(0x68049AEFF83D8F0A); }
+            static BOOL NETWORK_IS_PLAYER_ACTIVE(Player player) { return invoke<BOOL>(0xB8DFD30D6973E135, player); }
+            static int NETWORK_GET_NUM_CONNECTED_PLAYERS() { return invoke<int>(0xA4A79DD2D9600654); }
+            static void NETWORK_REGISTER_ENTITY_AS_NETWORKED(Entity entity) { invoke<Void>(0x06FAACD625D80CAA, entity); }
+            static int VEH_TO_NET(Vehicle vehicle) { return invoke<int>(0xB4C94523F023419C, vehicle); }
+            static BOOL NETWORK_DOES_NETWORK_ID_EXIST(int netId) { return invoke<BOOL>(0x38CE16C96BD11344, netId); }
+            static void SET_NETWORK_ID_EXISTS_ON_ALL_MACHINES(int netId, BOOL toggle) { invoke<Void>(0xE05E81A888FA63C8, netId, toggle); }
+            static void SET_NETWORK_ID_CAN_MIGRATE(int netId, BOOL toggle) { invoke<Void>(0x299EEB23175895FC, netId, toggle); }
+        }
+        namespace DECORATOR {
+            static BOOL DECOR_IS_REGISTERED_AS_TYPE(char* propertyName, int type) { return invoke<BOOL>(0x4F14F9F870D6FBC8, propertyName, type); }
+            static void DECOR_REGISTER(char* propertyName, int type) { invoke<Void>(0x9FD90732F56403CE, propertyName, type); }
+            static BOOL DECOR_EXIST_ON(Entity entity, char* propertyName) { return invoke<BOOL>(0x05661B80A8C9165F, entity, propertyName); }
+            static BOOL DECOR_GET_BOOL(Entity entity, char* propertyName) { return invoke<BOOL>(0xDACE671663F2F5DB, entity, propertyName); }
+            static BOOL DECOR_SET_BOOL(Entity entity, char* propertyName, BOOL value) { return invoke<BOOL>(0x6B1E8E2ED1335B71, entity, propertyName, value); }
+        }
+        namespace AI {
+            static void CLEAR_PED_TASKS_IMMEDIATELY(Ped ped) { invoke<Void>(0xAAA34F8A7CB32098, ped); }
+        }
+        namespace OBJECT {
+            static void DOOR_SYSTEM_SET_DOOR_STATE(Hash doorHash, int state, BOOL requestDoor, BOOL forceUpdate) { invoke<Void>(0x6BAB9442830C7F53, doorHash, state, requestDoor, forceUpdate); }
+        }
+        '@ | Out-File -FilePath "inc\natives.h" -Encoding ASCII
+
+        @'
+        LIBRARY ScriptHookV
+        EXPORTS
+            ?scriptRegister@@YAXPEAUHINSTANCE__@@P6AXXZ@Z
+            ?scriptUnregister@@YAXPEAUHINSTANCE__@@@Z
+            ?nativeInit@@YAX_K@Z
+            ?nativePush64@@YAX_K@Z
+            ?nativeCall@@YAPEA_KXZ
+            ?scriptWait@@YAXK@Z
+        '@ | Out-File -FilePath "lib\ScriptHookV.def" -Encoding ASCII
+
+        lib.exe /DEF:lib\ScriptHookV.def /OUT:lib\ScriptHookV.lib /MACHINE:X64
 
     - name: Compile KurdRP_Final.asi
       run: |
